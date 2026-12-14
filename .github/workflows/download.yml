@@ -1,0 +1,82 @@
+name: Download reel
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Public Instagram reel or post link"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: download-${{ github.actor }}
+  cancel-in-progress: false
+
+jobs:
+  download:
+    name: Download
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the link
+        env:
+          REEL_URL: ${{ inputs.url }}
+        run: |
+          if ! printf '%s' "$REEL_URL" | grep -Eq '^https://(www\.)?instagram\.com/([A-Za-z0-9_.]+/)?(reel|reels|p|tv)/[A-Za-z0-9_-]+/?(\?.*)?$'; then
+            echo "::error::That doesn't look like an Instagram reel link, e.g. https://www.instagram.com/reel/ABC123/"
+            exit 1
+          fi
+
+      - name: Install yt-dlp and ffmpeg
+        run: |
+          python3 -m pip install --quiet --upgrade "yt-dlp[default,curl-cffi]"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          yt-dlp --version
+
+      - name: Download best quality
+        env:
+          REEL_URL: ${{ inputs.url }}
+          # Optional. Only needed if Instagram refuses anonymous downloads.
+          IG_COOKIES: ${{ secrets.IG_COOKIES }}
+          IG_SESSIONID: ${{ secrets.IG_SESSIONID }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          COOKIE_ARGS=()
+          if [ -n "${IG_COOKIES:-}" ]; then
+            printf '%s\n' "$IG_COOKIES" > "$RUNNER_TEMP/cookies.txt"
+            COOKIE_ARGS=(--cookies "$RUNNER_TEMP/cookies.txt")
+          elif [ -n "${IG_SESSIONID:-}" ]; then
+            printf '# Netscape HTTP Cookie File\n.instagram.com\tTRUE\t/\tTRUE\t2147483647\tsessionid\t%s\n' \
+              "$IG_SESSIONID" > "$RUNNER_TEMP/cookies.txt"
+            COOKIE_ARGS=(--cookies "$RUNNER_TEMP/cookies.txt")
+          fi
+
+          COMMON=("${COOKIE_ARGS[@]}" --impersonate chrome --retries 5 --socket-timeout 60
+                  --no-playlist -o "out/%(id)s.%(ext)s")
+
+          # Best separate video + audio merged into MP4; if that fails, the best single file.
+          yt-dlp "${COMMON[@]}" -f "bv*+ba/b" --merge-output-format mp4 -- "$REEL_URL" \
+            || { echo "Retrying with a single-file format"; rm -f out/*;
+                 yt-dlp "${COMMON[@]}" -f "b" -- "$REEL_URL"; }
+
+          rm -f "$RUNNER_TEMP/cookies.txt"
+          ls -lh out
+          {
+            echo "### Downloaded"
+            for f in out/*; do echo "- \`$(basename "$f")\` ($(du -h "$f" | cut -f1))"; done
+            echo
+            echo "Get it from **Artifacts → reel-video** below."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload video
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-video
+          path: out/
+          if-no-files-found: error
+          retention-days: 3
