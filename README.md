@@ -2,8 +2,8 @@
 
 Save a **public** Instagram reel as an MP4 in the best quality Instagram offers. Nothing to install: it runs on free GitHub Actions, or as a short snippet in your own browser.
 
-> [!WARNING]
-> **Current status: unreliable.** As of December 2026, Instagram's video servers often answer `HTTP 500` to downloads from cloud servers (GitHub Actions, Cloudflare), and sometimes even to Instagram's own web player. When that happens no method here can fetch the video. Try again later, or try the [browser snippet](#option-2-browser-console-snippet).
+> [!NOTE]
+> Instagram's video servers sometimes refuse downloads from cloud servers for a while (`HTTP 500`), even for public reels. If a run fails that way, wait and run it again, or use the [browser snippet](#option-2-browser-console-snippet).
 
 ## Option 1: GitHub Actions (no install)
 
@@ -40,7 +40,7 @@ Only paste code you have read. This snippet is short, sends nothing anywhere exc
 
 | Error | Meaning |
 | --- | --- |
-| `HTTP Error 500` on download | Instagram's video server refused. Usually temporary; try later. |
+| `HTTP Error 500` on download | Instagram's video server refused. This is temporary; run it again later. |
 | `login required` / `empty media response` | The post isn't public, or Instagram wants a sign-in. See the optional sign-in above. |
 | `doesn't look like an Instagram reel link` | Use a link like `https://www.instagram.com/reel/ABC123/`. |
 
